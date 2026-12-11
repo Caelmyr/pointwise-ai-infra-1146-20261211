@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    ports:
+      - "${CUESPOOL_PORT:-23340}:8080"
+    volumes:
+      - spool:/spool
+volumes:
+  spool:
