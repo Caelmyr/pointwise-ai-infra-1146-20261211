@@ -1,6 +1,6 @@
 from collections import defaultdict
 
-from .contracts import Bed, saturate
+from .contracts import MAX_PCM, MIN_PCM, Bed, saturate
 
 
 CHANNEL = {'strike': 0, 'texture': 1}
@@ -8,6 +8,11 @@ CHANNEL = {'strike': 0, 'texture': 1}
 
 def mix(snapshot):
     frames = snapshot['frames']
+    # The master track is the exact additive sum of every non-muted record at
+    # its absolute frame/actuator. Duplicate contributions inside one sheet and
+    # contributions spread across sheets/batches all count; sheet subtotals are
+    # never clipped locally, because an over-range subtotal may cancel with
+    # another sheet before the native signed-16-bit master is formed.
     total = [[0, 0] for _ in range(frames)]
     muted = present = local_clips = 0
     for sheet in snapshot['sheets']:
@@ -19,9 +24,11 @@ def mix(snapshot):
             present += 1
             partial[offset, CHANNEL[channel]] += sample
         for (offset, channel), value in partial.items():
-            clipped = saturate(value)
-            local_clips += int(clipped != value)
-            total[offset][channel] += clipped
+            if value < MIN_PCM or value > MAX_PCM:
+                # A sheet subtotal beyond device amplitude is carried exactly;
+                # it is only reported, never clamped before cross-sheet sums.
+                local_clips += 1
+            total[offset][channel] += value
     pcm = []
     output_clips = 0
     for row in total:

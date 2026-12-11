@@ -1,7 +1,8 @@
-from ..media.service import handover, portable, verify_receipt
+from ..media.service import handover, portable, unpack, verify_receipt
 from ..mix.service import mix
-from ..power.contracts import Amplifier, SILENT
-from ..power.service import choose, query_windows, summarize
+from ..power.contracts import Amplifier, SILENT, DriveWaiting
+from ..power.service import (describe_plan, query_windows, schedule_span,
+                             summarize, window_loads)
 from ..sources.contracts import integer, token
 from .contracts import DeskError, found
 
@@ -39,13 +40,29 @@ def emit(show, card, payload):
         return prior
     if card['pending'] is not None:
         raise DeskError('a delivery already awaits playback')
-    pcm = mix(show['seals'][card['seal']]).pcm
+    snapshot = show['seals'][card['seal']]
+    # One valid frozen master feeds preview, scheduling and issuance.
+    bed = mix(snapshot).pcm
     amp = Amplifier.from_request(**card['amplifier'])
     start, stop = card['cursor'], card['cursor'] + count
     predecessor = tuple(card['last'])
-    result = choose(pcm, amp, start, stop, predecessor)
+    raw_span = tuple(bed[start:stop])
+    # Raises DriveWaiting when the lowered ceiling admits no legal continuation;
+    # nothing below mutates the journal, so no ticket/cursor change is committed.
+    plan = schedule_span(bed, amp, start, stop, predecessor)
+    result = plan.output
     envelope, metadata = portable(result.pcm)
+    # Re-decode the exact WAV bytes that will be handed to the controller and
+    # measure the ceiling against those samples, including the seam predecessor.
+    audio, _ = unpack(envelope, metadata['sha256'])
+    wav_windows = window_loads(audio.pcm, predecessor)
+    if max(wav_windows, default=0) > amp.limit:  # defensive; DP is exhaustive
+        raise DriveWaiting(
+            f'waiting: issued WAV still breaches the {amp.limit} window ceiling',
+            {'reason': 'wav_window_breach', 'windows': wav_windows, 'limit': amp.limit})
     report = summarize(result, amp, predecessor, start)
+    report['windows'] = wav_windows
+    report['tradeoff'] = describe_plan(plan, raw_span, amp, start, wav_windows)
     receipt = {'ticket': name, 'pass': card['pass'], 'start': start, 'stop': stop,
                'seal': card['seal'], 'source_digest': card['digest'], 'audio': envelope,
                'file': metadata, 'summary': report}

@@ -1,14 +1,23 @@
 from collections import Counter
 
 from .contracts import Amplifier, FULL, SILENT
-from .drive import ceiling_summary, channel_loads, draw, meter, render
+from .drive import (ceiling_summary, channel_loads, describe_plan, draw, meter,
+                    render, schedule, window_loads)
 
-
-__all__ = ['draw', 'meter', 'render', 'choose', 'summarize', 'headroom', 'Amplifier']
+__all__ = ['draw', 'meter', 'render', 'choose', 'schedule_span', 'summarize',
+           'headroom', 'query_windows', 'describe_plan', 'window_loads', 'Amplifier']
 
 
 def choose(pcm, amplifier, start, stop, predecessor=SILENT):
-    return render(pcm, amplifier, predecessor=predecessor).slice(start, stop)
+    # Schedule only the requested absolute span; ``predecessor`` is the actual
+    # last emitted frame of the already executed entity at ``start - 1``.
+    segment = tuple(pcm[start:stop])
+    return render(segment, amplifier, predecessor=predecessor)
+
+
+def schedule_span(pcm, amplifier, start, stop, predecessor=SILENT):
+    segment = tuple(pcm[start:stop])
+    return schedule(segment, amplifier, predecessor=predecessor)
 
 
 def summarize(result, amplifier, predecessor=SILENT, start=0):

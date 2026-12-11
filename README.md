@@ -24,6 +24,14 @@ python3 -m cuespool decode opening.wav
 
 Send the `file.sha256` from the receipt to `ack` with its `pass` and `ticket` once the rig has executed the frames in that file. `fetch` with the ticket can recover it later. `--journal` goes before the command. [Operator requests](docs/SPEC.md) covers the HTTP interface and [storage notes](docs/DESIGN.md) describes published audio and playback positions.
 
+## Acceptance walkthrough
+
+```sh
+PYTHONPATH=src python3 scripts/acceptance.py
+```
+
+Runs the real CLI in fresh processes (artifacts under `/tmp/cuespool-acceptance`): the same trial ingested as one whole sheet and as reversed micro-batches with a same-revision resend issues byte-identical WAV despite cross-order `+40000`/`-39998` cancellation; a second trial shows the adjacent-window gear tradeoff, an acknowledged front segment, a lowered limit, a reopened CLI claiming the remainder with the seam window checked against the old WAV's last frame, original-ticket fetch readback, an explicit `waiting` rejection when the new ceiling is impossible, and recovery. The same scenario is exercised over real HTTP by the checks in `tests/test_window_fix.py`.
+
 ## Optional container
 
 ```sh

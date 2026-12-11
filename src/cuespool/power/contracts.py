@@ -9,6 +9,19 @@ class PowerError(ValueError):
     """The amplifier cannot accept the request."""
 
 
+class DriveWaiting(PowerError):
+    """No legal continuation exists under the current ceiling.
+
+    Raised before a ticket is issued or the playback cursor advances, so the
+    confirmed position stays valid and the operator can raise the limit or
+    wait. ``detail`` carries the measured seam evidence.
+    """
+
+    def __init__(self, message, detail=None):
+        super().__init__(message)
+        self.detail = dict(detail or {})
+
+
 @dataclass(frozen=True)
 class Amplifier:
     limit: int
